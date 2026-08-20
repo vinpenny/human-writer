@@ -1,0 +1,33 @@
+{
+  "name": "human-writer",
+  "version": "1.0.0",
+  "description": "Audit and rewrite prose to remove common AI writing patterns while preserving meaning, voice, and technical detail.",
+  "author": {
+    "name": "vinpenny",
+    "url": "https://github.com/vinpenny"
+  },
+  "license": "MIT",
+  "keywords": [
+    "writing",
+    "editing",
+    "AI writing",
+    "prose"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Human Writer",
+    "shortDescription": "Find and remove common AI writing patterns from drafts.",
+    "longDescription": "Human Writer audits and rewrites prose to remove common AI writing patterns. It preserves intent, technical details, quoted material, code, tables, and attributed text. Use rewrite, detect, or edit mode.",
+    "developerName": "vinpenny",
+    "category": "Writing",
+    "capabilities": [
+      "Write",
+      "Review"
+    ],
+    "defaultPrompt": [
+      "Rewrite this draft to remove AI writing patterns.",
+      "Audit this text and flag AI writing patterns only.",
+      "Edit this file in place to remove AI writing patterns."
+    ]
+  }
+}
