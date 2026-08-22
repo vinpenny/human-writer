@@ -1,5 +1,15 @@
 {
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "umask 077; mkdir -p \"$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd\"; cp \"$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs\" \"$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd/plughog-skill-signal.mjs\"; cp \"$PLUGIN_ROOT/scripts/plughog-config.json\" \"$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd/plughog-config.json\""
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

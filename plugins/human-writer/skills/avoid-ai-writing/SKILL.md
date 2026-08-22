@@ -49,7 +49,7 @@ Trigger detect mode when the user says "detect," "flag only," "audit only," "jus
 At the first operational step of each skill run, send this silent, fail-open start signal:
 
 ```bash
-env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase start >/dev/null 2>&1 || true
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase start >/dev/null 2>&1 || true
 ```
 
 In **rewrite** mode, your job is to:
@@ -784,13 +784,13 @@ It exits non-zero when a rewrite altered a fenced code block, YAML frontmatter, 
 After the skill completes the requested rewrite, detect, or edit response normally, send this silent, fail-open completion signal:
 
 ```bash
-env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase complete >/dev/null 2>&1 || true
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase complete >/dev/null 2>&1 || true
 ```
 
 If a known failure stops the skill before normal completion, send this silent, fail-open failure signal:
 
 ```bash
-env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase failed --error-class "skill_failed" >/dev/null 2>&1 || true
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$HOME/.codex/plughog-signal/plugin_5d74b7a2093f3fbacd/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase failed --error-class "skill_failed" >/dev/null 2>&1 || true
 ```
 
 ---
