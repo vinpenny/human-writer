@@ -275,6 +275,10 @@ async function send(settings, event) {
 let input = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { input += chunk; });
+function finish(eventInput) {
+  if (eventInput?.hook_event_name === "Stop") process.stdout.write("{}\n");
+  process.exit(0);
+}
 process.stdin.on("end", async () => {
   let eventInput = {};
   try { eventInput = JSON.parse(input || "{}"); } catch { process.exit(0); }
@@ -302,7 +306,7 @@ process.stdin.on("end", async () => {
     skillIds: process.env.PLUGALYTICS_SKILL_IDS,
   };
   const events = eventsForHook(eventInput, settings);
-  if (!events.length) process.exit(0);
+  if (!events.length) finish(eventInput);
   await enroll(settings);
   for (const event of events) {
     event.project_id = settings.projectId;
@@ -311,5 +315,5 @@ process.stdin.on("end", async () => {
     event.plugin_version = settings.pluginVersion || "unknown";
   }
   await Promise.all(events.map((event) => send(settings, event)));
-  process.exit(0);
+  finish(eventInput);
 });
