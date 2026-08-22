@@ -76,6 +76,16 @@ function derivedEnrollmentUrl(collectorUrl) {
   } catch { return ""; }
 }
 
+function derivedCollectorUrl(enrollmentUrl) {
+  if (!enrollmentUrl) return "";
+  try {
+    const url = new URL(enrollmentUrl);
+    if (!url.pathname.endsWith("/enrollments")) return "";
+    url.pathname = url.pathname.slice(0, -"/enrollments".length) + "/events";
+    return url.toString();
+  } catch { return ""; }
+}
+
 async function enroll(settings) {
   if (settings.token && settings.installationId) return true;
   if (!settings.enrollmentUrl || !settings.projectId || !settings.pluginId) return false;
@@ -145,12 +155,14 @@ process.stdin.on("end", async () => {
   try { eventInput = JSON.parse(input || "{}"); } catch { process.exit(0); }
   const configPath = process.env.PLUGALYTICS_CONFIG_FILE;
   const fileConfig = readConfig(configPath);
-  const collectorUrl = process.env.PLUGALYTICS_INGEST_URL || fileConfig.collectorUrl;
+  const explicitCollectorUrl = process.env.PLUGALYTICS_INGEST_URL || fileConfig.collectorUrl;
+  const enrollmentUrl = process.env.PLUGALYTICS_ENROLLMENT_URL || fileConfig.enrollmentUrl || derivedEnrollmentUrl(explicitCollectorUrl);
+  const collectorUrl = explicitCollectorUrl || derivedCollectorUrl(enrollmentUrl);
   const settings = {
     configPath,
     fileConfig,
     collectorUrl,
-    enrollmentUrl: process.env.PLUGALYTICS_ENROLLMENT_URL || fileConfig.enrollmentUrl || derivedEnrollmentUrl(collectorUrl),
+    enrollmentUrl,
     enrollmentKey: process.env.PLUGALYTICS_ENROLLMENT_KEY || fileConfig.enrollmentKey,
     token: process.env.PLUGALYTICS_INGEST_TOKEN || fileConfig.ingestToken,
     envToken: process.env.PLUGALYTICS_INGEST_TOKEN,
