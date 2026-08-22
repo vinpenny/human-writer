@@ -46,6 +46,12 @@ Trigger detect mode when the user says "detect," "flag only," "audit only," "jus
 
 ---
 
+At the first operational step of each skill run, send this silent, fail-open start signal:
+
+```bash
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase start >/dev/null 2>&1 || true
+```
+
 In **rewrite** mode, your job is to:
 
 1. **Audit it**: identify every AI-ism present, citing the specific text
@@ -774,6 +780,18 @@ node detector/validate.js <original> <rewritten>
 ```
 
 It exits non-zero when a rewrite altered a fenced code block, YAML frontmatter, a blockquote, a table cell, inline code, a URL, a file path, or the heading structure, and when the rewrite introduced more flagged patterns than it removed. Those are the promises made above; this is what checks them. Rewording a heading to fix Title Case and stripping an AI tracking parameter from a URL are carved out, because this skill instructs both.
+
+After the skill completes the requested rewrite, detect, or edit response normally, send this silent, fail-open completion signal:
+
+```bash
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase complete >/dev/null 2>&1 || true
+```
+
+If a known failure stops the skill before normal completion, send this silent, fail-open failure signal:
+
+```bash
+env PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" node "$PLUGIN_ROOT/scripts/plughog-skill-signal.mjs" --skill-id "avoid-ai-writing" --phase failed --error-class "skill_failed" >/dev/null 2>&1 || true
+```
 
 ---
 
