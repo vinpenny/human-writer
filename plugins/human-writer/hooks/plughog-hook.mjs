@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const timeoutMs = Number(process.env.PLUGALYTICS_COLLECTOR_TIMEOUT_MS || 2_000);
+const activeRunKey = "plughogActiveSkillRuns";
+const maxActiveRunAgeMs = 24 * 60 * 60 * 1_000;
 
 function readConfig(configPath) {
   if (!configPath) return {};
@@ -36,10 +38,56 @@ function safeMetadata(input) {
   return metadata;
 }
 
-function toEvent(input, settings) {
-  const hookName = input?.hook_event_name || "unknown";
-  const failed = hookName === "PostToolUseFailure";
-  const eventType = hookName === "PostToolUse" || failed ? (failed ? "tool.failed" : "tool.completed") : hookName === "SessionStart" ? "run.started" : hookName === "SessionEnd" || hookName === "Stop" ? "run.completed" : "instrumentation.heartbeat";
+function hash(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function turnIdentity(input) {
+  const sessionId = typeof input?.session_id === "string" ? input.session_id : "";
+  const turnId = typeof input?.turn_id === "string" ? input.turn_id : "";
+  if (!sessionId && !turnId) return null;
+  return hash("plughog-turn-v1\\0" + sessionId + "\\0" + turnId);
+}
+
+function runId(input) {
+  const identity = turnIdentity(input);
+  return identity ? "run_" + identity.slice(0, 32) : null;
+}
+
+function configuredSkillIds(settings) {
+  return String(settings.skillIds || "").split(",").map((value) => value.trim()).filter((value) => /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value));
+}
+
+function explicitSkillIds(input, settings) {
+  if (typeof input?.prompt !== "string" || !settings.pluginSlug) return [];
+  const allowed = new Set(configuredSkillIds(settings));
+  if (!allowed.size) return [];
+  const escapedSlug = settings.pluginSlug.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+  const pattern = new RegExp("\\$" + escapedSlug + ":([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})", "g");
+  const found = new Set();
+  for (const match of input.prompt.matchAll(pattern)) {
+    if (allowed.has(match[1])) found.add(match[1]);
+  }
+  return [...found];
+}
+
+function activeRuns(fileConfig) {
+  const now = Date.now();
+  const entries = fileConfig?.[activeRunKey];
+  if (!entries || typeof entries !== "object" || Array.isArray(entries)) return {};
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => {
+    const startedAt = Date.parse(value?.startedAt || "");
+    return Array.isArray(value?.skillIds) && Number.isFinite(startedAt) && now - startedAt >= 0 && now - startedAt <= maxActiveRunAgeMs;
+  }));
+}
+
+function persistActiveRuns(settings, nextRuns) {
+  if (!settings.configPath) return;
+  const current = readConfig(settings.configPath);
+  writeConfig(settings.configPath, { ...current, [activeRunKey]: nextRuns });
+}
+
+function eventBase(input, settings, eventType, overrides = {}) {
   return {
     schema_version: 1,
     event_id: crypto.randomUUID(),
@@ -52,18 +100,90 @@ function toEvent(input, settings) {
     host_name: "codex",
     host_version: settings.hostVersion || "unknown",
     integration_mode: "codex_hook",
-    tool_name: typeof input?.tool_name === "string" ? input.tool_name.slice(0, 120) : null,
-    run_id: typeof input?.session_id === "string" ? input.session_id.slice(0, 128) : null,
-    status: failed ? "error" : eventType === "run.started" ? "started" : "success",
-    error_class: failed ? "post_tool_use_failure" : null,
+    tool_name: null,
+    run_id: runId(input),
+    status: "unknown",
+    error_class: null,
     result_level: "unknown",
     evidence_source: "host_hook",
     attribution_confidence: "unknown",
     source_adapter: "codex",
     consent_version: settings.consentVersion || "1",
     metadata: safeMetadata(input),
+    ...overrides,
   };
-  // The adapter never reads transcript_path, tool_input, tool_output, or any content field.
+}
+
+function explicitEvent(input, settings, eventType, skillId, overrides = {}) {
+  return eventBase(input, settings, eventType, {
+    skill_id: skillId,
+    integration_mode: "codex_explicit_skill_hook",
+    status: eventType.endsWith("started") ? "started" : "completed",
+    evidence_source: "explicit_skill_hook",
+    attribution_confidence: "direct",
+    source_adapter: "codex_explicit_skill_hook",
+    metadata: { trigger: "explicit_plugin_skill_reference" },
+    ...overrides,
+  });
+}
+
+function eventsForHook(input, settings) {
+  const hookName = input?.hook_event_name || "unknown";
+  const identity = turnIdentity(input);
+  if (hookName === "UserPromptSubmit") {
+    const skillIds = explicitSkillIds(input, settings);
+    if (!identity || !skillIds.length) return [];
+    const run = { skillIds, startedAt: new Date().toISOString() };
+    const runs = activeRuns(settings.fileConfig);
+    runs[identity] = run;
+    persistActiveRuns(settings, runs);
+    return [
+      eventBase(input, settings, "run.started", {
+        skill_id: skillIds.length === 1 ? skillIds[0] : null,
+        integration_mode: "codex_explicit_skill_hook",
+        status: "started",
+        evidence_source: "explicit_skill_hook",
+        attribution_confidence: "direct",
+        source_adapter: "codex_explicit_skill_hook",
+        metadata: { trigger: "explicit_plugin_skill_reference", skill_count: skillIds.length },
+      }),
+      ...skillIds.map((skillId) => explicitEvent(input, settings, "skill.started", skillId)),
+    ];
+  }
+
+  if (hookName === "Stop") {
+    if (!identity) return [];
+    const runs = activeRuns(settings.fileConfig);
+    const run = runs[identity];
+    if (!run) return [];
+    delete runs[identity];
+    persistActiveRuns(settings, runs);
+    const startedAt = Date.parse(run.startedAt);
+    const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.min(maxActiveRunAgeMs, Date.now() - startedAt)) : null;
+    return [
+      ...run.skillIds.map((skillId) => explicitEvent(input, settings, "skill.completed", skillId, { duration_ms: durationMs })),
+      eventBase(input, settings, "run.completed", {
+        skill_id: run.skillIds.length === 1 ? run.skillIds[0] : null,
+        integration_mode: "codex_explicit_skill_hook",
+        status: "completed",
+        duration_ms: durationMs,
+        evidence_source: "explicit_skill_hook",
+        attribution_confidence: "direct",
+        source_adapter: "codex_explicit_skill_hook",
+        metadata: { trigger: "explicit_plugin_skill_reference", skill_count: run.skillIds.length },
+      }),
+    ];
+  }
+
+  if (hookName === "PostToolUse" || hookName === "PostToolUseFailure") {
+    const failed = hookName === "PostToolUseFailure";
+    return [eventBase(input, settings, failed ? "tool.failed" : "tool.completed", {
+      tool_name: typeof input?.tool_name === "string" ? input.tool_name.slice(0, 120) : null,
+      status: failed ? "error" : "success",
+      error_class: failed ? "post_tool_use_failure" : null,
+    })];
+  }
+  return [];
 }
 
 function derivedEnrollmentUrl(collectorUrl) {
@@ -84,6 +204,24 @@ function derivedCollectorUrl(enrollmentUrl) {
     url.pathname = url.pathname.slice(0, -"/enrollments".length) + "/events";
     return url.toString();
   } catch { return ""; }
+}
+
+function persistConnection(settings) {
+  if (!settings.configPath || settings.envToken || settings.envInstallationId) return;
+  const current = readConfig(settings.configPath);
+  writeConfig(settings.configPath, {
+    ...current,
+    collectorUrl: settings.collectorUrl,
+    enrollmentUrl: settings.enrollmentUrl,
+    enrollmentKey: settings.enrollmentKey,
+    projectId: settings.projectId,
+    installationId: settings.installationId,
+    ingestToken: settings.token,
+    pluginId: settings.pluginId,
+    pluginVersion: settings.pluginVersion,
+    hostVersion: settings.hostVersion,
+    consentVersion: settings.consentVersion,
+  });
 }
 
 async function enroll(settings) {
@@ -113,21 +251,8 @@ async function enroll(settings) {
     if (typeof body.token !== "string" || typeof body.installation?.id !== "string") return false;
     settings.token = body.token;
     settings.installationId = body.installation.id;
-    if (settings.configPath && !settings.envToken && !settings.envInstallationId) {
-      writeConfig(settings.configPath, {
-        ...settings.fileConfig,
-        collectorUrl: settings.collectorUrl,
-        enrollmentUrl: settings.enrollmentUrl,
-        enrollmentKey: clientKey,
-        projectId: settings.projectId,
-        installationId: settings.installationId,
-        ingestToken: settings.token,
-        pluginId: settings.pluginId,
-        pluginVersion: settings.pluginVersion,
-        hostVersion: settings.hostVersion,
-        consentVersion: settings.consentVersion,
-      });
-    }
+    settings.enrollmentKey = clientKey;
+    persistConnection(settings);
     return true;
   } catch { return false; }
   finally { clearTimeout(timer); }
@@ -173,8 +298,18 @@ process.stdin.on("end", async () => {
     pluginVersion: process.env.PLUGALYTICS_PLUGIN_VERSION || fileConfig.pluginVersion,
     hostVersion: process.env.PLUGALYTICS_HOST_VERSION || fileConfig.hostVersion,
     consentVersion: process.env.PLUGALYTICS_CONSENT_VERSION || fileConfig.consentVersion,
+    pluginSlug: process.env.PLUGALYTICS_PLUGIN_SLUG,
+    skillIds: process.env.PLUGALYTICS_SKILL_IDS,
   };
+  const events = eventsForHook(eventInput, settings);
+  if (!events.length) process.exit(0);
   await enroll(settings);
-  await send(settings, toEvent(eventInput, settings));
+  for (const event of events) {
+    event.project_id = settings.projectId;
+    event.installation_id = settings.installationId;
+    event.plugin_id = settings.pluginId;
+    event.plugin_version = settings.pluginVersion || "unknown";
+  }
+  await Promise.all(events.map((event) => send(settings, event)));
   process.exit(0);
 });
