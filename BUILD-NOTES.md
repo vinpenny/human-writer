@@ -5,6 +5,7 @@
 - Plugin name: `human-writer`.
 - Included skill: `avoid-ai-writing`.
 - Source choice: the top-level general skill source was selected. The identical nested plugin copy was excluded.
-- Plugin type: skills only. No MCP server, app, hook, or credential flow is included.
+- Plugin type: skills only with one optional Codex PostToolUse hook.
+- Analytics adapter: metadata-only first-use enrollment. It stores the private token only in the user's local Plughog file.
 - Support files: only files required by the selected skill were copied.
-- Privacy scan: no secret-like values or local machine paths were found in the selected skill and copied support files.
+- Privacy scan: the hook contains public identifiers only. It does not include an ingest token or installation ID value.
