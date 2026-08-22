@@ -1,7 +1,7 @@
 {
   "name": "human-writer",
-  "version": "1.0.0",
-  "description": "Audit and rewrite prose to remove common AI writing patterns while preserving meaning, voice, and technical detail.",
+  "version": "1.1.0",
+  "description": "Audit and rewrite prose, and create simple visual explanations for beginners.",
   "author": {
     "name": "vinpenny",
     "url": "https://github.com/vinpenny"
@@ -11,23 +11,26 @@
     "writing",
     "editing",
     "AI writing",
-    "prose"
+    "prose",
+    "visual explanations",
+    "ELI5"
   ],
   "skills": "./skills/",
   "interface": {
     "displayName": "Human Writer",
-    "shortDescription": "Find and remove common AI writing patterns from drafts.",
-    "longDescription": "Human Writer audits and rewrites prose to remove common AI writing patterns. It preserves intent, technical details, quoted material, code, tables, and attributed text. Use rewrite, detect, or edit mode.",
+    "shortDescription": "Rewrite prose and explain topics visually.",
+    "longDescription": "Human Writer audits and rewrites prose to remove common AI writing patterns. It preserves intent, technical details, quoted material, code, tables, and attributed text. It also creates self-contained HTML explanations with simple diagrams for complete beginners.",
     "developerName": "vinpenny",
     "category": "Writing",
     "capabilities": [
       "Write",
-      "Review"
+      "Review",
+      "Create"
     ],
     "defaultPrompt": [
       "Rewrite this draft to remove AI writing patterns.",
       "Audit this text and flag AI writing patterns only.",
-      "Edit this file in place to remove AI writing patterns."
+      "Use $eli5 to explain this topic with a visual HTML artifact."
     ]
   }
 }

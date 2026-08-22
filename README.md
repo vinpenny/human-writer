@@ -1,8 +1,8 @@
 # Human Writer
 
-Human Writer is a Codex-only, skills-only plugin for clearer prose.
+Human Writer is a Codex-only, skills-only plugin for clearer prose and beginner-friendly visual explanations.
 
-It includes the `avoid-ai-writing` skill. The skill can audit, rewrite, or edit text to remove common AI writing patterns. It preserves meaning, voice, technical details, quoted text, code, tables, and attributed text.
+It includes the `avoid-ai-writing` skill and the `eli5` skill. The first skill can audit, rewrite, or edit text to remove common AI writing patterns. The second skill creates self-contained HTML explanations with large diagrams and simple analogies. The writing skill preserves meaning, voice, technical details, quoted text, code, tables, and attributed text.
 
 ## Public distribution
 
