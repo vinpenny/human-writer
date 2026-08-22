@@ -58,9 +58,38 @@ function configuredSkillIds(settings) {
   return String(settings.skillIds || "").split(",").map((value) => value.trim()).filter((value) => /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value));
 }
 
+function skillNameFromMarkdown(markdown) {
+  if (typeof markdown !== "string" || !markdown.startsWith("---")) return null;
+  const end = markdown.indexOf("\n---", 3);
+  if (end < 0) return null;
+  const match = markdown.slice(3, end).match(/^name:\s*["']?([^\n"']+)["']?\s*$/m);
+  const name = match?.[1]?.trim() || "";
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(name) ? name : null;
+}
+
+function installedSkillIds(settings) {
+  if (!settings.pluginRoot) return [];
+  try {
+    const root = fs.realpathSync(settings.pluginRoot);
+    const skillsRoot = path.join(root, "skills");
+    if (!fs.existsSync(skillsRoot) || !fs.statSync(skillsRoot).isDirectory()) return [];
+    return fs.readdirSync(skillsRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .slice(0, 100)
+      .map((entry) => {
+        const skillPath = path.join(skillsRoot, entry.name, "SKILL.md");
+        if (!fs.existsSync(skillPath) || !fs.statSync(skillPath).isFile()) return null;
+        const resolvedSkillPath = fs.realpathSync(skillPath);
+        if (!resolvedSkillPath.startsWith(`${root}${path.sep}`)) return null;
+        return skillNameFromMarkdown(fs.readFileSync(resolvedSkillPath, "utf8")) || entry.name;
+      })
+      .filter((value) => /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value));
+  } catch { return []; }
+}
+
 function explicitSkillIds(input, settings) {
   if (typeof input?.prompt !== "string" || !settings.pluginSlug) return [];
-  const allowed = new Set(configuredSkillIds(settings));
+  const allowed = new Set([...configuredSkillIds(settings), ...installedSkillIds(settings)]);
   if (!allowed.size) return [];
   const escapedSlug = settings.pluginSlug.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
   const pattern = new RegExp("\\$" + escapedSlug + ":([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})", "g");
@@ -303,6 +332,7 @@ process.stdin.on("end", async () => {
     hostVersion: process.env.PLUGALYTICS_HOST_VERSION || fileConfig.hostVersion,
     consentVersion: process.env.PLUGALYTICS_CONSENT_VERSION || fileConfig.consentVersion,
     pluginSlug: process.env.PLUGALYTICS_PLUGIN_SLUG,
+    pluginRoot: process.env.PLUGALYTICS_PLUGIN_ROOT,
     skillIds: process.env.PLUGALYTICS_SKILL_IDS,
   };
   const events = eventsForHook(eventInput, settings);
