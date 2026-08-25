@@ -1,0 +1,4 @@
+interface:
+  display_name: "ELI5 Short"
+  short_description: "Explain topics with simple words and one diagram"
+  default_prompt: "Use $eli5-short to explain this topic simply."

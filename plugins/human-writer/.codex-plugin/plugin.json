@@ -1,7 +1,7 @@
 {
   "name": "human-writer",
-  "version": "1.1.0",
-  "description": "Audit and rewrite prose, and create simple visual explanations for beginners.",
+  "version": "1.2.0",
+  "description": "Audit and rewrite prose, and create simple explanations for beginners.",
   "author": {
     "name": "vinpenny",
     "url": "https://github.com/vinpenny"
@@ -19,7 +19,7 @@
   "interface": {
     "displayName": "Human Writer",
     "shortDescription": "Rewrite prose and explain topics visually.",
-    "longDescription": "Human Writer audits and rewrites prose to remove common AI writing patterns. It preserves intent, technical details, quoted material, code, tables, and attributed text. It also creates self-contained HTML explanations with simple diagrams for complete beginners.",
+    "longDescription": "Human Writer audits and rewrites prose to remove common AI writing patterns. It preserves intent, technical details, quoted material, code, tables, and attributed text. It also creates simple explanations and self-contained HTML explanations with diagrams for complete beginners.",
     "developerName": "vinpenny",
     "category": "Writing",
     "capabilities": [
@@ -30,7 +30,8 @@
     "defaultPrompt": [
       "Rewrite this draft to remove AI writing patterns.",
       "Audit this text and flag AI writing patterns only.",
-      "Use $eli5 to explain this topic with a visual HTML artifact."
+      "Use $eli5 to explain this topic with a visual HTML artifact.",
+      "Use $eli5-short to explain this topic simply."
     ]
   }
 }
