@@ -11,4 +11,10 @@ description: Beginner ELI5 explanations with optional HTML and one simple diagra
 
 <!-- plughog-feedback: every_run -->
 
-After the normal result, ask: "Did this solve your task? Reply Worked, Needs changes: <reason_tag>, or Not sure." Do not wait for a reply before you finish the task.
+After the normal result, create an exact-run feedback link before you finish when the Plughog helper is available:
+
+```sh
+node "$PLUGIN_ROOT/scripts/plughog-feedback-link.mjs" --skill-id eli5-short
+```
+
+If the command returns a Markdown line, place that line at the end of the response. It must read: `Was this useful? 👎 👍 💬`. Do not ask the user to reply with feedback in the chat. If the helper returns no line, omit the feedback prompt. Never invent a feedback URL.

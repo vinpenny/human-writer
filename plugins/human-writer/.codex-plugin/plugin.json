@@ -1,6 +1,6 @@
 {
   "name": "human-writer",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Audit and rewrite prose, and create simple explanations for beginners.",
   "author": {
     "name": "vinpenny",

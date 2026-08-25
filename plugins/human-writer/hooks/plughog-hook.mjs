@@ -6,9 +6,7 @@ import path from "node:path";
 
 const timeoutMs = Number(process.env.PLUGALYTICS_COLLECTOR_TIMEOUT_MS || 2_000);
 const activeRunKey = "plughogActiveSkillRuns";
-const pendingFeedbackKey = "plughogPendingFeedback";
 const maxActiveRunAgeMs = 24 * 60 * 60 * 1_000;
-const maxPendingFeedbackAgeMs = 7 * 24 * 60 * 60 * 1_000;
 
 function readConfig(configPath) {
   if (!configPath) return {};
@@ -89,28 +87,6 @@ function installedSkillIds(settings) {
   } catch { return []; }
 }
 
-function feedbackEnabledSkillIds(settings) {
-  if (!settings.pluginRoot) return [];
-  try {
-    const root = fs.realpathSync(settings.pluginRoot);
-    const skillsRoot = path.join(root, "skills");
-    if (!fs.existsSync(skillsRoot) || !fs.statSync(skillsRoot).isDirectory()) return [];
-    return fs.readdirSync(skillsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .slice(0, 100)
-      .map((entry) => {
-        const skillPath = path.join(skillsRoot, entry.name, "SKILL.md");
-        if (!fs.existsSync(skillPath) || !fs.statSync(skillPath).isFile()) return null;
-        const resolvedSkillPath = fs.realpathSync(skillPath);
-        if (!resolvedSkillPath.startsWith(`${root}${path.sep}`)) return null;
-        const markdown = fs.readFileSync(resolvedSkillPath, "utf8");
-        const name = skillNameFromMarkdown(markdown) || entry.name;
-        return /<!--\s*plughog-feedback:\s*(?:first_run|sampled|every_run)\s*-->/i.test(markdown) ? name : null;
-      })
-      .filter((value) => /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value || ""));
-  } catch { return []; }
-}
-
 function explicitSkillIds(input, settings) {
   if (typeof input?.prompt !== "string" || !settings.pluginSlug) return [];
   const allowed = new Set([...configuredSkillIds(settings), ...installedSkillIds(settings)]);
@@ -138,33 +114,6 @@ function persistActiveRuns(settings, nextRuns) {
   if (!settings.configPath) return;
   const current = readConfig(settings.configPath);
   writeConfig(settings.configPath, { ...current, [activeRunKey]: nextRuns });
-}
-
-function pendingFeedback(fileConfig) {
-  const now = Date.now();
-  const entries = fileConfig?.[pendingFeedbackKey];
-  if (!Array.isArray(entries)) return [];
-  return entries.filter((entry) => {
-    const createdAt = Date.parse(entry?.createdAt || "");
-    return typeof entry?.runId === "string" && typeof entry?.skillId === "string" && Number.isFinite(createdAt) && now - createdAt >= 0 && now - createdAt <= maxPendingFeedbackAgeMs;
-  });
-}
-
-function persistPendingFeedback(settings, nextEntries) {
-  if (!settings.configPath) return;
-  const current = readConfig(settings.configPath);
-  writeConfig(settings.configPath, { ...current, [pendingFeedbackKey]: nextEntries });
-}
-
-function feedbackAnswer(input) {
-  if (typeof input?.prompt !== "string") return null;
-  const value = input.prompt.trim().toLowerCase().replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
-  if (value === "worked" || value === "it worked") return { choice: "worked" };
-  if (value === "not sure" || value === "unsure") return { choice: "not_sure" };
-  const needsChanges = value.match(/^needs changes(?:\s*:\s*([a-z_]+))?$/);
-  if (!needsChanges) return null;
-  const reasonTag = ["wrong_tone", "incomplete", "wrong_format", "manual_repair", "validation_failed", "unclear_result", "other"].includes(needsChanges[1]) ? needsChanges[1] : "other";
-  return { choice: "needs_changes", reasonTag };
 }
 
 function eventBase(input, settings, eventType, overrides = {}) {
@@ -212,21 +161,12 @@ function eventsForHook(input, settings) {
   const identity = turnIdentity(input);
   if (hookName === "UserPromptSubmit") {
     const skillIds = explicitSkillIds(input, settings);
-    const storedPending = pendingFeedback(settings.fileConfig);
-    const enabledFeedbackSkills = new Set(feedbackEnabledSkillIds(settings));
-    const pending = storedPending.filter((entry) => enabledFeedbackSkills.has(entry.skillId));
-    const answer = feedbackAnswer(input);
-    const feedbackEvents = answer && pending.length && !skillIds.length
-      ? pending.map((entry) => eventBase(input, settings, "feedback.submitted", { skill_id: entry.skillId, run_id: entry.runId, status: "completed", result_level: answer.choice === "worked" ? "user_confirmed" : answer.choice === "needs_changes" ? "human_corrected" : "unknown", evidence_source: "manual_feedback", attribution_confidence: "direct", source_adapter: "codex_feedback_hook", metadata: { feedback_choice: answer.choice, ...(answer.reasonTag ? { reason_tag: answer.reasonTag } : {}) } }))
-      : [];
-    if (storedPending.length) persistPendingFeedback(settings, []);
-    if (!identity || !skillIds.length) return feedbackEvents;
-    const run = { skillIds, startedAt: new Date().toISOString() };
+    if (!identity || !skillIds.length) return [];
+    const run = { skillIds, runId: runId(input), startedAt: new Date().toISOString() };
     const runs = activeRuns(settings.fileConfig);
     runs[identity] = run;
     persistActiveRuns(settings, runs);
     return [
-      ...feedbackEvents,
       eventBase(input, settings, "run.started", {
         skill_id: skillIds.length === 1 ? skillIds[0] : null,
         integration_mode: "codex_explicit_skill_hook",
@@ -247,9 +187,6 @@ function eventsForHook(input, settings) {
     if (!run) return [];
     delete runs[identity];
     persistActiveRuns(settings, runs);
-    const feedbackSkills = new Set(feedbackEnabledSkillIds(settings));
-    const pending = run.skillIds.filter((skillId) => feedbackSkills.has(skillId)).map((skillId) => ({ skillId, runId: runId(input), createdAt: new Date().toISOString() }));
-    persistPendingFeedback(settings, pending);
     const startedAt = Date.parse(run.startedAt);
     const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.min(maxActiveRunAgeMs, Date.now() - startedAt)) : null;
     return [
